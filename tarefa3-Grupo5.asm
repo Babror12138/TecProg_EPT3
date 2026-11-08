@@ -19,17 +19,126 @@ section .bss
 section .text
 
 _start:
-    ; TODO: solicitar e ler nome do arquivo de entrada
-    ; TODO: solicitar e ler nome do arquivo de saída
+    ; imprime mensagem solicitando nome do arquivo de entrada
+    push msg_entrada
+    call escreve_string
+    add rsp, 8
+
+    ; lê o nome do arquivo de entrada
+    push 256
+    push nome_entrada
+    call le_string
+    add rsp, 16
+
+    ; imprime mensagem solicitando nome do arquivo de saída
+    push msg_saida
+    call escreve_string
+    add rsp, 8
+
+    ; lê o nome do arquivo de saída
+    push 256
+    push nome_saida
+    call le_string
+    add rsp, 16
+
     ; TODO: abrir arquivos usando abre_arquivo
     ; TODO: loop de leitura byte a byte
     ; TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
     ; TODO: combinar bits para reconstruir o code point
     ; TODO: chamar gera_string_hexadecimal e grava_string_arquivo
     ; TODO: fechar os arquivos e encerrar com sys_exit
-    jmp fim_programa
 
 fim_programa:
     mov rax, 60
     xor rdi, rdi
     syscall
+
+; le_string(char* buffer, int tam_max)
+; Lê uma linha do stdin até \n ou o tam_max e termina com NUL
+; Recebe: [rbp+16] = buffer, [rbp+24] = tam_max
+; Retorna: rax = quantidade de caracteres lidos (sem o \n)
+le_string:
+    ; prólogo da função
+    push rbp
+    mov rbp, rsp
+    
+    ; registradores que devem ser preservados
+    push rbx
+    push r12
+    push r13
+
+    ; rbx = buffer, r12 = tam_max - 1 (porque reserva um pro NUL) e r13 será nossa variável de loop (i)
+    mov rbx, [rbp+16]
+    mov r12, [rbp+24]
+    dec r12
+    mov r13, 0
+
+.loop:
+    ; se i >= tam_max - 1 -> acaba
+    cmp r13, r12
+    jge .fim
+    
+    ; faz a chamada para ler um novo caractere
+    mov rax, 0
+    mov rdi, 0
+    lea rsi, [rbx+r13]
+    mov rdx, 1
+    syscall
+
+    ; se rax <= 0 (não leu nada) -> acaba
+    cmp rax, 0
+    jle .fim
+
+    ; se o caractere lido for \n
+    cmp byte [rbx+r13], 10
+    je .fim
+
+    ; incrementa i e continua o loop
+    inc r13
+    jmp .loop
+
+.fim:
+    ; buffer[i] = NUL e rax = i
+    mov byte [rbx+r13], 0
+    mov rax, r13
+
+    ; restaura registradores
+    pop r13
+    pop r12
+    pop rbx
+
+    ; restaura rbp e retorna
+    pop rbp
+    ret
+
+
+; escreve_string(char* buffer)
+; Escreve string terminada em NUL no stdout
+; Recebe: [rbp+16] = buffer
+escreve_string:
+    ; prólogo da função
+    push rbp
+    mov rbp, rsp
+
+    ; rsi = buffer e rdx será nossa variável de iteração (i)
+    mov rsi, [rbp+16]
+    xor rdx, rdx
+
+.conta:
+    ; se buffer[i] for NUL -> escreve
+    cmp byte [rsi+rdx], 0
+    je .escreve
+
+    ; incrementa i e continua o loop
+    inc rdx
+    jmp .conta
+
+.escreve:
+    ; escreve a string em stdout
+    mov rax, 1
+    mov rdi, 1
+    syscall
+
+    ; restaura rbp e acaba
+    pop rbp
+    ret
