@@ -40,6 +40,20 @@ _start:
     push nome_saida
     call le_string
     add rsp, 16
+    
+    ; abre entrada para leitura
+    push 0
+    push nome_entrada
+    call abre_arquivo
+    add rsp, 16
+    mov [descr_entrada], rax
+    
+    ; abre entrada para escrita
+    push 577
+    push nome_saida
+    call abre_arquivo
+    add rsp, 16
+    mov [descr_saida], rax
 
     ; TODO: abrir arquivos usando abre_arquivo
     ; TODO: loop de leitura byte a byte
@@ -142,3 +156,26 @@ escreve_string:
     ; restaura rbp e acaba
     pop rbp
     ret
+    
+
+; abre_arquivo(char* nome_arquivo, int modo_abertura)
+; abre arquivo com sys_open
+; abre arquivo de entrada com modo_abertura = 0
+; abre arquivo de saida com modo_abertura = 577
+; usa 438 como modo de permissões
+abre_arquivo:
+	; prólogo da função
+	push rbp
+	mov rbp, rsp
+	
+	; abrir arquivo
+	mov rax, 2
+	mov rdi, [rbp + 16]
+	mov rsi, [rbp + 24]
+	mov rdx, 438
+	syscall
+	
+	; restaura rbp e acaba
+	pop rbp
+	ret
+	
