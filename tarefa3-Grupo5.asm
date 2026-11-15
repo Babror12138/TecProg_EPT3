@@ -6,6 +6,7 @@ global _start
 section .data
     msg_entrada db "Digite o nome do arquivo de entrada: ", 0
     msg_saida   db "Digite o nome do arquivo de saída: ", 0
+    msg_test    db "Mensagem de teste", 10, 0
 
 section .bss
     nome_entrada resb 256
@@ -54,6 +55,12 @@ _start:
     call abre_arquivo
     add rsp, 16
     mov [descr_saida], rax
+
+    ; teste de escrita (remover depois para seguir o fluxo)
+    push msg_test ; msg para teste de escrita
+    push qword [descr_saida]
+    call grava_string_arquivo
+    add rsp, 16
 
     ; TODO: abrir arquivos usando abre_arquivo
     ; TODO: loop de leitura byte a byte
@@ -178,4 +185,37 @@ abre_arquivo:
 	; restaura rbp e acaba
 	pop rbp
 	ret
-	
+
+
+; grava_string_arquivo(int descritor_arquivo, char* buffer)
+; escreve uma string que contém LF (\n) no arquivo determinado
+grava_string_arquivo:
+	; prólogo da função
+	push rbp
+	mov rbp, rsp
+
+    ; rsi = buffer
+    ; rdi = descriptor
+    ; rdx = variável de iteração (i)
+
+    mov rsi, [rbp+24]
+    mov rdi, [rbp+16]
+    xor rdx, rdx
+
+.conta:
+    ; se buffer[i] for NUL -> escreve
+    cmp byte [rsi+rdx], 0
+    je .escreve
+
+    ; incrementa i e continua o loop
+    inc rdx
+    jmp .conta
+
+.escreve:
+    ; escreve a string no arquivo
+    mov rax, 1
+    syscall
+
+    ; restaura rbp e acaba
+    pop rbp
+    ret
