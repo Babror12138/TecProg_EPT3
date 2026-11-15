@@ -62,6 +62,27 @@ _start:
     call grava_string_arquivo
     add rsp, 16
 
+    ; teste de conversão (remover depois para seguir o fluxo)
+    mov qword [code_point], 0b000011111011000001110 ; 😎 -> 0x1F60E
+    push buffer_hex
+    push qword [code_point]
+    call gera_string_hexadecimal
+    add rsp, 16
+    push buffer_hex
+    push qword [descr_saida]
+    call grava_string_arquivo
+    add rsp, 16
+
+    mov qword [code_point], 0b00011100111 ; ç -> 0xE7
+    push buffer_hex
+    push qword [code_point]
+    call gera_string_hexadecimal
+    add rsp, 16
+    push buffer_hex
+    push qword [descr_saida]
+    call grava_string_arquivo
+    add rsp, 16
+
     ; TODO: abrir arquivos usando abre_arquivo
     ; TODO: loop de leitura byte a byte
     ; TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
@@ -215,6 +236,88 @@ grava_string_arquivo:
     ; escreve a string no arquivo
     mov rax, 1
     syscall
+
+    ; restaura rbp e acaba
+    pop rbp
+    ret
+
+
+; gera_string_hexadecimal(int valor, char* buffer)
+; converte um codepoint para sua representação em hexa
+; e o salva no buffer especificado
+; valor = codepoint
+gera_string_hexadecimal:
+	; prólogo da função
+	push rbp
+	mov rbp, rsp
+
+    ; rax = valor
+    ; rdi = buffer
+    ; rdx = variável de posição no buffer (i=2)
+    ; rsi = variável de contagem de digitos (j)
+    mov rax, [rbp+16]
+    mov rdi, [rbp+24]
+    mov rdx, 2
+    mov rsi, 0
+
+    ; adição do prefixo "0x"
+    mov byte [rdi], '0'
+    mov byte [rdi+1], 'x'
+
+.shift_loop:
+    ; valor == 0 -> .inverte_char_loop
+    cmp rax, 0
+    je .inverte_char_loop
+
+    ; digito = valor & 0b1111
+    mov rcx, rax
+    and rcx, 0b1111
+
+    ; valor >> 4
+    shr rax, 4
+
+    ; conveter digito para letra ou numero
+    ; se digito < 10, então é letra, senão é número
+    cmp rcx, 9
+    jg .letra
+
+    ; converte valor em [0, 9] para numero ASCII
+    add rcx, 48
+    jmp .salva
+
+.letra:
+    ; converte valor em [10, 15] para letra ASCII
+    add rcx, 55
+
+.salva:
+    ; salva digito na stack
+    push rcx
+
+    ; j++
+    inc rsi
+
+    ; i++ e repete loop
+    jmp .shift_loop
+
+.inverte_char_loop:
+    ; j == 0 -> .fim
+    cmp rsi, 0
+    je .fim
+
+    ; pop digito e salva no buffer
+    pop rcx
+    mov byte [rdi+rdx], cl
+
+    ; j--, i++ e repete loop
+    inc rdx
+    dec rsi
+    jmp .inverte_char_loop
+
+.fim:
+    ; adição do sufixo "\n\0"
+    mov byte [rdi+rdx], 10
+    inc rdx
+    mov byte [rdi+rdx], 0
 
     ; restaura rbp e acaba
     pop rbp
