@@ -57,8 +57,8 @@ _start:
     mov [descr_saida], rax
 
     ; teste de escrita (remover depois para seguir o fluxo)
-    push msg_test ; msg para teste de escrita
-    push qword [descr_saida]
+	push msg_test ; msg para teste de escrita
+	push qword [descr_saida]
     call grava_string_arquivo
     add rsp, 16
 
@@ -322,3 +322,43 @@ gera_string_hexadecimal:
     ; restaura rbp e acaba
     pop rbp
     ret
+
+; fecha_arquivo(int descritor_arquivo)
+; fecha arquivo previamente aberto 
+; usa sysclose
+fecha_arquivo:
+	; prólogo da função
+	push rbp 
+	mov rbp, rsp
+
+	; fecha arquivo
+	; rdi = descritor do arquivo
+	mov rax, 3
+	mov rdi, [rbp+16]
+	syscall
+
+	; restaura rbp e acaba
+	pop rbp 
+	ret
+
+; le_byte_arquivo(int descritor_arquivo, char* byte_arq)
+; lê um byte do arquivo com sys_read
+; devolve em rax a quantidade de bytes lidos
+; retorno 0 indica fim do arquivo
+le_byte_arquivo:
+	; prólogo da função
+	push rbp
+	mov rbp, rsp
+
+	; lê um byte do arquivo
+	; rdi = descritor do arquivo
+	; rsi = byte_arq (destino)
+	; rdx = 1 (lê um byte)
+	mov rax, 0
+	mov rdi, [rbp+16]
+	mov rsi, [rbp+24]
+	mov rdx, 1
+	syscall
+
+	pop rbp
+	ret
