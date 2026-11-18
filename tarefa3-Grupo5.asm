@@ -49,7 +49,7 @@ _start:
     add rsp, 16
     mov [descr_entrada], rax
     
-    ; abre entrada para escrita
+    ; abre saída para escrita
     push 577
     push nome_saida
     call abre_arquivo
@@ -76,9 +76,11 @@ _start:
 
 	; grava string hexadecimal no arquivo de saída
 	push buffer_hex
-	push qword [desc_saida]
+	push qword [descr_saida]
 	call grava_string_arquivo
 	add rsp, 16
+
+	jmp .loop_leitura
     
     ; TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
     ; TODO: combinar bits para reconstruir o code point
@@ -373,28 +375,115 @@ le_byte_arquivo:
 ; retorno 0 indica fim do arquivo
 gera_codepoint:
 	; prólogo da função
-	push rpb
+	push rbp
 	mov rbp, rsp
 	
+	; registradores para preservar
+	; rbx = codepoint temporário (ebx)
+	; r12 = quantidade de bytes para ler
+	push rbx
+	push r12
+
 	; lê um byte do arquivo para byte_arq
 	push byte_arq
 	push qword [rbp+16]
-	le_byte_arquivo
+	call le_byte_arquivo
 	add rsp, 16
+
+	; zera rbx
+	xor rbx, rbx
 
 	; verificar se le_byte_arquivo retornou 0
 	cmp rax, 0
 	je .fim_arquivo
 
-	
+	; identificando a quantidade de bytes com auxílio de al
+	mov al, 10000000B
+	and al, [byte_arq]
+	cmp al, 0
+	je .um_byte
+
+	mov al, 00100000B
+	and al, [byte_arq]
+	cmp al, 0
+	je .dois_bytes
+
+	mov al, 00010000B
+	and al, [byte_arq]
+	cmp al, 0
+	je .tres_bytes
+
+	mov al, 00001000B
+	and al, [byte_arq]
+	cmp al, 0
+	je .quatro_bytes
+
+.um_byte:
+	mov al, 01111111B
+	and al, [byte_arq]
+	xor bl, al 
+	jmp .fim_codepoint
 
 
+.dois_bytes:
+	mov al, 00011111B
+	and al, [byte_arq]
+	xor bl, al
+	mov r12, 1
+	jmp .loop_le_bytes
 
+.tres_bytes:
+	mov al, 00001111B
+	and al, [byte_arq]
+	xor bl, al
+	mov r12, 2
+	jmp .loop_le_bytes
 
+.quatro_bytes:
+	mov al, 00000111B
+	and al, [byte_arq]
+	xor bl, al
+	mov r12, 3
+	jmp .loop_le_bytes
 
+.loop_le_bytes:
+	cmp r12, 0
+	jle .fim_codepoint
 
+	; lê próximo byte do arquivo para byte_arq
+	push byte_arq
+	push qword [rbp+16]
+	call le_byte_arquivo
+	add rsp, 16
+
+	; obtém codepoint do byte lido em al
+	mov al, 00111111B
+	and al, [byte_arq]
+
+	; desloca ebx e adiciona o codepoint no final
+	shl ebx, 6
+	xor bl, al
+
+	; decrementa a quantidade de bytes
+	dec r12
+	jmp .loop_le_bytes
+
+.fim_codepoint:
+	; move o codepoint para o endereço correto
+	; returna 1
+	mov rdi, [rbp+24]
+	mov [rdi], ebx
+	mov rax, 1
+	jmp .fim
 
 .fim_arquivo:
-	mov rax, 0
-	pop rbp 
+	; retorna 0
+	xor rax, rax
+	jmp .fim
+
+.fim:
+	; restaura registratores e retorna
+	pop r12
+	pop rbx
+	pop rbp
 	ret
