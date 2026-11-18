@@ -56,39 +56,43 @@ _start:
     add rsp, 16
     mov [descr_saida], rax
 
-    ; teste de escrita (remover depois para seguir o fluxo)
-	push msg_test ; msg para teste de escrita
-	push qword [descr_saida]
-    call grava_string_arquivo
-    add rsp, 16
+; loop de leitura byte a byte
+.loop_leitura:
+	; leitura de bytes e construção do codepoint
+	push code_point
+	push qword [descr_entrada]
+	call gera_codepoint
+	add rsp, 16
 
-    ; teste de conversão (remover depois para seguir o fluxo)
-    mov qword [code_point], 0b000011111011000001110 ; 😎 -> 0x1F60E
-    push buffer_hex
-    push qword [code_point]
-    call gera_string_hexadecimal
-    add rsp, 16
-    push buffer_hex
-    push qword [descr_saida]
-    call grava_string_arquivo
-    add rsp, 16
+	; retorno 0 em rax indica fim do arquivo
+	cmp rax, 0
+	je .fim_arquivo
 
-    mov qword [code_point], 0b00011100111 ; ç -> 0xE7
-    push buffer_hex
-    push qword [code_point]
-    call gera_string_hexadecimal
-    add rsp, 16
-    push buffer_hex
-    push qword [descr_saida]
-    call grava_string_arquivo
-    add rsp, 16
+	; converte codepoint para hexadecimal
+	push buffer_hex
+	push qword [code_point]
+	call gera_string_hexadecimal
+	add rsp, 16
 
-    ; TODO: abrir arquivos usando abre_arquivo
-    ; TODO: loop de leitura byte a byte
+	; grava string hexadecimal no arquivo de saída
+	push buffer_hex
+	push qword [desc_saida]
+	call grava_string_arquivo
+	add rsp, 16
+    
     ; TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
     ; TODO: combinar bits para reconstruir o code point
-    ; TODO: chamar gera_string_hexadecimal e grava_string_arquivo
-    ; TODO: fechar os arquivos e encerrar com sys_exit
+
+.fim_arquivo:
+	; fecha o arquivo de entrada
+	push qword [descr_entrada]
+	call fecha_arquivo
+	add rsp, 8
+
+	; fecha o arquivo de saída
+	push qword [descr_saida]
+	call fecha_arquivo
+	add rsp, 8
 
 fim_programa:
     mov rax, 60
@@ -361,4 +365,36 @@ le_byte_arquivo:
 	syscall
 
 	pop rbp
+	ret
+
+; gera_codepoint(int descritor_arquivo, int* code_point)
+; lê os bytes necessários do arquivo
+; converte para codepoint
+; retorno 0 indica fim do arquivo
+gera_codepoint:
+	; prólogo da função
+	push rpb
+	mov rbp, rsp
+	
+	; lê um byte do arquivo para byte_arq
+	push byte_arq
+	push qword [rbp+16]
+	le_byte_arquivo
+	add rsp, 16
+
+	; verificar se le_byte_arquivo retornou 0
+	cmp rax, 0
+	je .fim_arquivo
+
+	
+
+
+
+
+
+
+
+.fim_arquivo:
+	mov rax, 0
+	pop rbp 
 	ret
