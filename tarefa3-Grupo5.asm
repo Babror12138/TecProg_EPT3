@@ -282,10 +282,6 @@ gera_string_hexadecimal:
     mov byte [rdi+1], 'x'
 
 .shift_loop:
-    ; valor == 0 -> .inverte_char_loop
-    cmp rax, 0
-    je .inverte_char_loop
-
     ; digito = valor & 0b1111
     mov rcx, rax
     and rcx, 0b1111
@@ -313,8 +309,9 @@ gera_string_hexadecimal:
     ; j++
     inc rsi
 
-    ; i++ e repete loop
-    jmp .shift_loop
+    ; vai para inverte_char_loop se o valor for 0 e continua caso contrário
+    cmp rax, 0
+    jne .shift_loop
 
 .inverte_char_loop:
     ; j == 0 -> .fim
