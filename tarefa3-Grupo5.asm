@@ -1,5 +1,6 @@
-
-; Esqueleto NASM x86-64 Linux
+; Trabalho Prático 3 de MAC0216 - Decodificador UTF-8 em Assembly
+; Grupo 5 - Composto por:
+; Davi Mendonça, Leandro Takara, Marcelo Zhang e Marcos Akira
 
 global _start
 default rel
@@ -7,7 +8,6 @@ default rel
 section .data
     msg_entrada db "Digite o nome do arquivo de entrada: ", 0
     msg_saida   db "Digite o nome do arquivo de saída: ", 0
-    msg_test    db "Mensagem de teste", 10, 0
     msg_erro    db "Erro ao abrir o arquivo", 10, 0
 
 section .bss
@@ -70,52 +70,51 @@ _start:
 
 ; loop de leitura byte a byte
 .loop_leitura:
-	; leitura de bytes e construção do codepoint
-	push code_point
-	push qword [descr_entrada]
-	call gera_codepoint
-	add rsp, 16
+    ; leitura de bytes e construção do codepoint
+    push code_point
+    push qword [descr_entrada]
+    call gera_codepoint
+    add rsp, 16
 
-	; retorno 0 em rax indica fim do arquivo
-	cmp rax, 0
-	je .fim_arquivo
+    ; retorno 0 em rax indica fim do arquivo
+    cmp rax, 0
+    je .fim_arquivo
 
-	; converte codepoint para hexadecimal
-	push buffer_hex
-	push qword [code_point]
-	call gera_string_hexadecimal
-	add rsp, 16
+    ; converte codepoint para hexadecimal
+    push buffer_hex
+    push qword [code_point]
+    call gera_string_hexadecimal
+    add rsp, 16
 
-	; grava string hexadecimal no arquivo de saída
-	push buffer_hex
-	push qword [descr_saida]
-	call grava_string_arquivo
-	add rsp, 16
+    ; grava string hexadecimal no arquivo de saída
+    push buffer_hex
+    push qword [descr_saida]
+    call grava_string_arquivo
+    add rsp, 16
 
-	jmp .loop_leitura
-    
-    ; TODO: determinar se a sequência UTF-8 possui 1, 2, 3 ou 4 bytes
-    ; TODO: combinar bits para reconstruir o code point
+    jmp .loop_leitura
 
 .fim_arquivo:
-	; fecha o arquivo de entrada
-	push qword [descr_entrada]
-	call fecha_arquivo
-	add rsp, 8
+    ; fecha o arquivo de entrada
+    push qword [descr_entrada]
+    call fecha_arquivo
+    add rsp, 8
 
-	; fecha o arquivo de saída
-	push qword [descr_saida]
-	call fecha_arquivo
-	add rsp, 8
+    ; fecha o arquivo de saída
+    push qword [descr_saida]
+    call fecha_arquivo
+    add rsp, 8
 
 fim_programa:
     mov rax, 60
     xor rdi, rdi
     syscall
 
+
 ; le_string(char* buffer, int tam_max)
-; Lê uma linha do stdin até \n ou o tam_max e termina com NUL
-; Recebe: [rbp+16] = buffer, [rbp+24] = tam_max
+; Lê uma linha do stdin, byte a byte, até \n ou tam_max-1 caracteres,
+; e termina a string com NUL (o \n não é guardado)
+; Recebe:  [rbp+16] = buffer, [rbp+24] = tam_max
 ; Retorna: rax = quantidade de caracteres lidos (sem o \n)
 le_string:
     ; prólogo da função
@@ -173,8 +172,9 @@ le_string:
 
 
 ; escreve_string(char* buffer)
-; Escreve string terminada em NUL no stdout
-; Recebe: [rbp+16] = buffer
+; Escreve no stdout a string terminada em NUL (o NUL não é escrito)
+; Recebe:  [rbp+16] = buffer
+; Retorna: nada
 escreve_string:
     ; prólogo da função
     push rbp
@@ -205,33 +205,36 @@ escreve_string:
     
 
 ; abre_arquivo(char* nome_arquivo, int modo_abertura)
-; abre arquivo com sys_open
-; abre arquivo de entrada com modo_abertura = 0
-; abre arquivo de saida com modo_abertura = 577
-; usa 438 como modo de permissões
+; Abre um arquivo com sys_open, usando 438 (0o666) como permissões
+; modo_abertura = 0 -> leitura; 577 -> escrita, criação e truncamento
+; Recebe:  [rbp+16] = nome_arquivo, [rbp+24] = modo_abertura
+; Retorna: rax = descritor do arquivo (negativo em caso de erro)
 abre_arquivo:
-	; prólogo da função
-	push rbp
-	mov rbp, rsp
-	
-	; abrir arquivo
-	mov rax, 2
-	mov rdi, [rbp + 16]
-	mov rsi, [rbp + 24]
-	mov rdx, 438
-	syscall
-	
-	; restaura rbp e acaba
-	pop rbp
-	ret
+    ; prólogo da função
+    push rbp
+    mov rbp, rsp
+    
+    ; abrir arquivo
+    mov rax, 2
+    mov rdi, [rbp + 16]
+    mov rsi, [rbp + 24]
+    mov rdx, 438
+    syscall
+    
+    ; restaura rbp e acaba
+    pop rbp
+    ret
 
 
 ; grava_string_arquivo(int descritor_arquivo, char* buffer)
-; escreve uma string que contém LF (\n) no arquivo determinado
+; Grava no arquivo a string terminada em NUL com sys_write
+; (o LF é gravado, o NUL não)
+; Recebe:  [rbp+16] = descritor_arquivo, [rbp+24] = buffer
+; Retorna: nada
 grava_string_arquivo:
-	; prólogo da função
-	push rbp
-	mov rbp, rsp
+    ; prólogo da função
+    push rbp
+    mov rbp, rsp
 
     ; rsi = buffer
     ; rdi = descriptor
@@ -261,13 +264,15 @@ grava_string_arquivo:
 
 
 ; gera_string_hexadecimal(int valor, char* buffer)
-; converte um codepoint para sua representação em hexa
-; e o salva no buffer especificado
-; valor = codepoint
+; Converte valor para hexadecimal maiúsculo com prefixo 0x, sem zeros
+; à esquerda, seguido de LF e NUL. Ex.: 0x1F60E -> "0x1F60E\n\0"
+; Usa a pilha para inverter a ordem dos dígitos
+; Recebe:  [rbp+16] = valor, [rbp+24] = buffer
+; Retorna: nada
 gera_string_hexadecimal:
-	; prólogo da função
-	push rbp
-	mov rbp, rsp
+    ; prólogo da função
+    push rbp
+    mov rbp, rsp
 
     ; rax = valor
     ; rdi = buffer
@@ -291,7 +296,7 @@ gera_string_hexadecimal:
     shr rax, 4
 
     ; conveter digito para letra ou numero
-    ; se digito < 10, então é letra, senão é número
+    ; se digito < 10 é número, senão é letra
     cmp rcx, 9
     jg .letra
 
@@ -338,166 +343,172 @@ gera_string_hexadecimal:
     pop rbp
     ret
 
+
 ; fecha_arquivo(int descritor_arquivo)
-; fecha arquivo previamente aberto 
-; usa sysclose
+; Fecha um arquivo previamente aberto com sys_close
+; Recebe:  [rbp+16] = descritor_arquivo
+; Retorna: nada
 fecha_arquivo:
-	; prólogo da função
-	push rbp 
-	mov rbp, rsp
+    ; prólogo da função
+    push rbp 
+    mov rbp, rsp
 
-	; fecha arquivo
-	; rdi = descritor do arquivo
-	mov rax, 3
-	mov rdi, [rbp+16]
-	syscall
+    ; fecha arquivo
+    ; rdi = descritor do arquivo
+    mov rax, 3
+    mov rdi, [rbp+16]
+    syscall
 
-	; restaura rbp e acaba
-	pop rbp 
-	ret
+    ; restaura rbp e acaba
+    pop rbp 
+    ret
+
 
 ; le_byte_arquivo(int descritor_arquivo, char* byte_arq)
-; lê um byte do arquivo com sys_read
-; devolve em rax a quantidade de bytes lidos
-; retorno 0 indica fim do arquivo
+; Lê um byte do arquivo com sys_read e o guarda em byte_arq
+; Recebe:  [rbp+16] = descritor_arquivo, [rbp+24] = byte_arq
+; Retorna: rax = bytes lidos (1 = leu, 0 = fim do arquivo, <0 = erro)
 le_byte_arquivo:
-	; prólogo da função
-	push rbp
-	mov rbp, rsp
+    ; prólogo da função
+    push rbp
+    mov rbp, rsp
 
-	; lê um byte do arquivo
-	; rdi = descritor do arquivo
-	; rsi = byte_arq (destino)
-	; rdx = 1 (lê um byte)
-	mov rax, 0
-	mov rdi, [rbp+16]
-	mov rsi, [rbp+24]
-	mov rdx, 1
-	syscall
+    ; lê um byte do arquivo
+    ; rdi = descritor do arquivo
+    ; rsi = byte_arq (destino)
+    ; rdx = 1 (lê um byte)
+    mov rax, 0
+    mov rdi, [rbp+16]
+    mov rsi, [rbp+24]
+    mov rdx, 1
+    syscall
 
-	pop rbp
-	ret
+    pop rbp
+    ret
 
-; gera_codepoint(int descritor_arquivo, int* code_point)
-; lê os bytes necessários do arquivo
-; converte para codepoint
-; retorno 0 indica fim do arquivo
+
+; gera_codepoint(int descritor_arquivo, int* code_point)   [auxiliar]
+; Lê um caractere UTF-8 (1 a 4 bytes) do arquivo e reconstrói seu code
+; point: o 1º byte indica o tamanho, cada continuação soma 6 bits
+; Recebe:  [rbp+16] = descritor_arquivo, [rbp+24] = code_point
+; Retorna: rax = 1 se leu um caractere, 0 se fim do arquivo ou erro
 gera_codepoint:
-	; prólogo da função
-	push rbp
-	mov rbp, rsp
-	
-	; registradores para preservar
-	; rbx = codepoint temporário (ebx)
-	; r12 = quantidade de bytes para ler
-	push rbx
-	push r12
+    ; prólogo da função
+    push rbp
+    mov rbp, rsp
+    
+    ; registradores para preservar
+    ; rbx = codepoint temporário (ebx)
+    ; r12 = quantidade de bytes para ler
+    push rbx
+    push r12
 
-	; lê um byte do arquivo para byte_arq
-	push byte_arq
-	push qword [rbp+16]
-	call le_byte_arquivo
-	add rsp, 16
+    ; lê um byte do arquivo para byte_arq
+    push byte_arq
+    push qword [rbp+16]
+    call le_byte_arquivo
+    add rsp, 16
 
-	; zera rbx
-	xor rbx, rbx
+    ; zera rbx
+    xor rbx, rbx
 
-	; verificar se le_byte_arquivo retornou 0
-	cmp rax, 0
-	jle .fim_arquivo
+    ; verificar se le_byte_arquivo retornou 0
+    cmp rax, 0
+    jle .fim_arquivo
 
-	; identificando a quantidade de bytes com auxílio de al
-	mov al, 10000000B
-	and al, [byte_arq]
-	cmp al, 0
-	je .um_byte
+    ; identificando a quantidade de bytes com auxílio de al
+    mov al, 10000000B
+    and al, [byte_arq]
+    cmp al, 0
+    je .um_byte
 
-	mov al, 00100000B
-	and al, [byte_arq]
-	cmp al, 0
-	je .dois_bytes
+    mov al, 00100000B
+    and al, [byte_arq]
+    cmp al, 0
+    je .dois_bytes
 
-	mov al, 00010000B
-	and al, [byte_arq]
-	cmp al, 0
-	je .tres_bytes
+    mov al, 00010000B
+    and al, [byte_arq]
+    cmp al, 0
+    je .tres_bytes
 
-	mov al, 00001000B
-	and al, [byte_arq]
-	cmp al, 0
-	je .quatro_bytes
+    mov al, 00001000B
+    and al, [byte_arq]
+    cmp al, 0
+    je .quatro_bytes
 
 .um_byte:
-	mov al, 01111111B
-	and al, [byte_arq]
-	xor bl, al 
-	jmp .fim_codepoint
+    mov al, 01111111B
+    and al, [byte_arq]
+    xor bl, al 
+    jmp .fim_codepoint
 
 
 .dois_bytes:
-	mov al, 00011111B
-	and al, [byte_arq]
-	xor bl, al
-	mov r12, 1
-	jmp .loop_le_bytes
+    mov al, 00011111B
+    and al, [byte_arq]
+    xor bl, al
+    mov r12, 1
+    jmp .loop_le_bytes
 
 .tres_bytes:
-	mov al, 00001111B
-	and al, [byte_arq]
-	xor bl, al
-	mov r12, 2
-	jmp .loop_le_bytes
+    mov al, 00001111B
+    and al, [byte_arq]
+    xor bl, al
+    mov r12, 2
+    jmp .loop_le_bytes
 
 .quatro_bytes:
-	mov al, 00000111B
-	and al, [byte_arq]
-	xor bl, al
-	mov r12, 3
-	jmp .loop_le_bytes
+    mov al, 00000111B
+    and al, [byte_arq]
+    xor bl, al
+    mov r12, 3
+    jmp .loop_le_bytes
 
 .loop_le_bytes:
-	cmp r12, 0
-	jle .fim_codepoint
+    cmp r12, 0
+    jle .fim_codepoint
 
-	; lê próximo byte do arquivo para byte_arq
-	push byte_arq
-	push qword [rbp+16]
-	call le_byte_arquivo
-	add rsp, 16
+    ; lê próximo byte do arquivo para byte_arq
+    push byte_arq
+    push qword [rbp+16]
+    call le_byte_arquivo
+    add rsp, 16
 
-	; obtém codepoint do byte lido em al
-	mov al, 00111111B
-	and al, [byte_arq]
+    ; obtém codepoint do byte lido em al
+    mov al, 00111111B
+    and al, [byte_arq]
 
-	; desloca ebx e adiciona o codepoint no final
-	shl ebx, 6
-	xor bl, al
+    ; desloca ebx e adiciona o codepoint no final
+    shl ebx, 6
+    xor bl, al
 
-	; decrementa a quantidade de bytes
-	dec r12
-	jmp .loop_le_bytes
+    ; decrementa a quantidade de bytes
+    dec r12
+    jmp .loop_le_bytes
 
 .fim_codepoint:
-	; move o codepoint para o endereço correto
-	; returna 1
-	mov rdi, [rbp+24]
-	mov [rdi], ebx
-	mov rax, 1
-	jmp .fim
+    ; move o codepoint para o endereço correto
+    ; returna 1
+    mov rdi, [rbp+24]
+    mov [rdi], rbx
+    mov rax, 1
+    jmp .fim
 
 .fim_arquivo:
-	; retorna 0
-	xor rax, rax
-	jmp .fim
+    ; retorna 0
+    xor rax, rax
+    jmp .fim
 
 .fim:
-	; restaura registratores e retorna
-	pop r12
-	pop rbx
-	pop rbp
-	ret
+    ; restaura registratores e retorna
+    pop r12
+    pop rbx
+    pop rbp
+    ret
 
-; função a ser chamada em caso de erro de abertura do arquivo
+; erro_abertura (só um rótulo, não é uma função: chega por meio de jl em _start)
+; Mostra mensagem de erro e encera o programa com código de saída 1
 erro_abertura:
     push msg_erro
     call escreve_string
