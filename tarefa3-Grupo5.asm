@@ -7,6 +7,7 @@ section .data
     msg_entrada db "Digite o nome do arquivo de entrada: ", 0
     msg_saida   db "Digite o nome do arquivo de saída: ", 0
     msg_test    db "Mensagem de teste", 10, 0
+    msg_erro    db "Erro ao abrir o arquivo", 10, 0
 
 section .bss
     nome_entrada resb 256
@@ -47,6 +48,11 @@ _start:
     push nome_entrada
     call abre_arquivo
     add rsp, 16
+
+    ; checa se o descritor é negativo (erro)
+    cmp rax, 0
+    jl erro_abertura
+
     mov [descr_entrada], rax
     
     ; abre saída para escrita
@@ -54,6 +60,11 @@ _start:
     push nome_saida
     call abre_arquivo
     add rsp, 16
+
+    ; checa se o descritor é negativo (erro)
+    cmp rax, 0
+    jl erro_abertura
+
     mov [descr_saida], rax
 
 ; loop de leitura byte a byte
@@ -395,7 +406,7 @@ gera_codepoint:
 
 	; verificar se le_byte_arquivo retornou 0
 	cmp rax, 0
-	je .fim_arquivo
+	jle .fim_arquivo
 
 	; identificando a quantidade de bytes com auxílio de al
 	mov al, 10000000B
@@ -487,3 +498,12 @@ gera_codepoint:
 	pop rbx
 	pop rbp
 	ret
+
+; função a ser chamada em caso de erro de abertura do arquivo
+erro_abertura:
+    push msg_erro
+    call escreve_string
+    add rsp, 8
+    mov rax, 60
+    mov rdi, 1
+    syscall
