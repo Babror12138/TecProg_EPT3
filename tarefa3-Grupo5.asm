@@ -2,6 +2,7 @@
 ; Esqueleto NASM x86-64 Linux
 
 global _start
+default rel
 
 section .data
     msg_entrada db "Digite o nome do arquivo de entrada: ", 0
